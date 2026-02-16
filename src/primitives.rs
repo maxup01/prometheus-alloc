@@ -1,14 +1,13 @@
 use std::ptr::NonNull;
 
 #[allow(unused)]
-pub struct MemBlock {
-    ptr: *const [u8],
+pub struct FreeBlock {
     size: usize,
     is_free: bool,
-    next: Option<NonNull<MemBlock>>,
+    next: Option<NonNull<Self>>,
 }
 
-impl MemBlock {
+impl FreeBlock {
     #[allow(unused)]
     pub fn find_first_appropriate_block(&mut self, size: usize) -> Option<*mut Self> {
         if size <= self.size {
