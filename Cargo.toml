@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 memmap2 = { version = "0.9.0" }
+thiserror = { version = "2.0.0" }
