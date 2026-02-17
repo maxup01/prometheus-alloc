@@ -84,18 +84,20 @@ impl FreeBlock {
     pub unsafe fn deallocate(ptr: NonNull<Self>) {
         #[cfg(unix)]
         {
-            let _ = libc::munmap(self.as_ptr() as *mut c_void, mem::size_of::<Self>());
+            let _ = unsafe { libc::munmap(ptr.as_ptr() as *mut c_void, mem::size_of::<Self>()) };
         }
 
         #[cfg(windows)]
         {
             const REQUIRED_VALUE_BY_WINDOWS_API: usize = 0;
 
-            windows_sys::Win32::System::Memory::VirtualFree(
-                self.as_ptr() as *mut c_void,
-                REQUIRED_VALUE_BY_WINDOWS_API,
-                windows_sys::Win32::System::Memory::MEM_RELEASE,
-            )
+            unsafe {
+                windows_sys::Win32::System::Memory::VirtualFree(
+                    self.as_ptr() as *mut c_void,
+                    REQUIRED_VALUE_BY_WINDOWS_API,
+                    windows_sys::Win32::System::Memory::MEM_RELEASE,
+                )
+            }
         }
 
         #[cfg(not(any(unix, windows)))]
