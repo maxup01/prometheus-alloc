@@ -1,10 +1,10 @@
+use core::ffi::c_void;
+use memmap2::MmapMut;
 use std::{
     io::Error,
     mem::{self},
     ptr::NonNull,
 };
-
-use memmap2::MmapMut;
 
 #[allow(unused)]
 pub struct FreeBlock {
@@ -23,7 +23,7 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    pub fn find_first_appropriate_block(&mut self, size: usize) -> Option<*mut Self> {
+    pub fn find_first_appropriate_block(&mut self, size: usize) -> Option<NonNull<Self>> {
         if size <= self.size {
             return None;
         }
@@ -49,6 +49,22 @@ impl FreeBlock {
         }
     }
 
+    #[allow(unused)]
+    pub fn remove_allocated_mem(&mut self, offset: usize, size: usize) -> Option<NonNull<Self>> {
+        unsafe {
+            if (self).size == size {
+                let next_node = self.next;
+                let self_non_null: NonNull<Self> = NonNull::new_unchecked(self as *mut Self);
+                Self::deallocate(self_non_null);
+
+                next_node
+            } else {
+                self.size -= size;
+                Some(NonNull::new_unchecked(self as *mut Self))
+            }
+        }
+    }
+
     fn add_node(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         unsafe {
             let mut mem = MmapMut::map_anon(mem::size_of::<Self>())?;
@@ -62,6 +78,29 @@ impl FreeBlock {
             self.next = Some(NonNull::new_unchecked(ptr));
 
             Ok(())
+        }
+    }
+
+    pub unsafe fn deallocate(ptr: NonNull<Self>) {
+        #[cfg(unix)]
+        {
+            let _ = libc::munmap(self.as_ptr() as *mut c_void, mem::size_of::<Self>());
+        }
+
+        #[cfg(windows)]
+        {
+            const REQUIRED_VALUE_BY_WINDOWS_API: usize = 0;
+
+            windows_sys::Win32::System::Memory::VirtualFree(
+                self.as_ptr() as *mut c_void,
+                REQUIRED_VALUE_BY_WINDOWS_API,
+                windows_sys::Win32::System::Memory::MEM_RELEASE,
+            )
+        }
+
+        #[cfg(not(any(unix, windows)))]
+        {
+            compile_error!("FreeBlock::deallocate is not implemented for this platform visit repo for more info");
         }
     }
 }
