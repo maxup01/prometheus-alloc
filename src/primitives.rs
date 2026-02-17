@@ -7,6 +7,33 @@ use std::{
 };
 
 #[allow(unused)]
+pub struct FreeList {
+    root: Option<NonNull<FreeBlock>>,
+}
+
+impl FreeList {
+    #[allow(unused)]
+    pub fn new(mem_size: usize) -> Result<FreeList, Error> {
+        const STARTING_OFFSET: usize = 0;
+
+        let root = FreeBlock::new(STARTING_OFFSET, mem_size, None)?;
+        Ok(Self { root: Some(root) })
+    }
+}
+
+impl Drop for FreeList {
+    fn drop(&mut self) {
+        let mut curr_node = self.root;
+
+        while let Some(mut node) = curr_node {
+            unsafe {
+                curr_node = node.as_mut().next;
+                FreeBlock::deallocate(node);
+            }
+        }
+    }
+}
+
 pub struct FreeBlock {
     offset: usize,
     size: usize,
@@ -14,7 +41,7 @@ pub struct FreeBlock {
 }
 
 impl FreeBlock {
-    pub fn new(
+    fn new(
         offset: usize,
         size: usize,
         next: Option<NonNull<Self>>,
@@ -34,7 +61,7 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    pub fn find_first_appropriate_block(&mut self, size: usize) -> Option<NonNull<Self>> {
+    fn find_first_appropriate_block(&mut self, size: usize) -> Option<NonNull<Self>> {
         if size <= self.size {
             return None;
         }
@@ -44,7 +71,7 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    pub fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
+    fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         unsafe {
             match self.next {
                 Some(mut block) => {
@@ -69,7 +96,7 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    pub fn remove_allocated_mem(&mut self, offset: usize, size: usize) -> Option<NonNull<Self>> {
+    fn remove_allocated_mem(&mut self, offset: usize, size: usize) -> Option<NonNull<Self>> {
         unsafe {
             if (self).size == size {
                 let next_node = self.next;
@@ -85,7 +112,7 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    pub fn merge_blocks(&mut self) {
+    fn merge_blocks(&mut self) {
         unsafe {
             if let Some(mut next_node_ptr) = self.next {
                 let next_node = next_node_ptr.as_mut();
@@ -106,7 +133,7 @@ impl FreeBlock {
         }
     }
 
-    pub unsafe fn deallocate(ptr: NonNull<Self>) {
+    unsafe fn deallocate(ptr: NonNull<Self>) {
         #[cfg(unix)]
         {
             let _ = unsafe { libc::munmap(ptr.as_ptr() as *mut c_void, mem::size_of::<Self>()) };
