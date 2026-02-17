@@ -14,11 +14,22 @@ pub struct FreeBlock {
 }
 
 impl FreeBlock {
-    pub fn new(size: usize) -> Self {
-        Self {
-            offset: 0,
-            size,
-            next: None,
+    pub fn new(
+        offset: usize,
+        size: usize,
+        next: Option<NonNull<Self>>,
+    ) -> Result<NonNull<Self>, Error> {
+        unsafe {
+            let mut mem = MmapMut::map_anon(mem::size_of::<Self>())?;
+            let ptr = mem.as_mut_ptr() as *mut FreeBlock;
+
+            mem::forget(mem);
+
+            (*ptr).offset = offset;
+            (*ptr).size = size;
+            (*ptr).next = next;
+
+            Ok(NonNull::new_unchecked(ptr))
         }
     }
 
@@ -39,12 +50,20 @@ impl FreeBlock {
                 Some(mut block) => {
                     let block = block.as_mut() as &mut FreeBlock;
                     if self.offset < offset && offset < block.offset {
-                        self.add_node(offset, size)
+                        let new_node = Self::new(offset, size, self.next)?;
+                        self.next = Some(new_node);
+
+                        Ok(())
                     } else {
                         block.add_freed_mem(offset, size)
                     }
                 }
-                None => self.add_freed_mem(offset, size),
+                None => {
+                    let new_node = Self::new(offset, size, None)?;
+                    self.next = Some(new_node);
+
+                    Ok(())
+                }
             }
         }
     }
@@ -84,22 +103,6 @@ impl FreeBlock {
                     next_node.merge_blocks();
                 }
             }
-        }
-    }
-
-    fn add_node(&mut self, offset: usize, size: usize) -> Result<(), Error> {
-        unsafe {
-            let mut mem = MmapMut::map_anon(mem::size_of::<Self>())?;
-            let ptr = mem.as_mut_ptr() as *mut FreeBlock;
-
-            mem::forget(mem);
-
-            (*ptr).offset = offset;
-            (*ptr).size = size;
-            (*ptr).next = self.next;
-            self.next = Some(NonNull::new_unchecked(ptr));
-
-            Ok(())
         }
     }
 
