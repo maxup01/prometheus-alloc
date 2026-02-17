@@ -54,13 +54,35 @@ impl FreeBlock {
         unsafe {
             if (self).size == size {
                 let next_node = self.next;
-                let self_non_null: NonNull<Self> = NonNull::new_unchecked(self as *mut Self);
-                Self::deallocate(self_non_null);
+                let self_not_null: NonNull<Self> = NonNull::new_unchecked(self as *mut Self);
+                Self::deallocate(self_not_null);
 
                 next_node
             } else {
                 self.size -= size;
                 Some(NonNull::new_unchecked(self as *mut Self))
+            }
+        }
+    }
+
+    #[allow(unused)]
+    pub fn merge_blocks(&mut self) {
+        unsafe {
+            if let Some(mut next_node_ptr) = self.next {
+                let next_node = next_node_ptr.as_mut();
+
+                if self.offset + self.size == next_node.offset {
+                    self.size += next_node.size;
+                    self.next = next_node.next;
+
+                    let next_node_not_null: NonNull<Self> =
+                        NonNull::new_unchecked(next_node as *mut Self);
+                    Self::deallocate(next_node_not_null);
+
+                    self.merge_blocks();
+                } else {
+                    next_node.merge_blocks();
+                }
             }
         }
     }
