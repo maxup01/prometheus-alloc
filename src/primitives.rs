@@ -1,3 +1,4 @@
+use crate::error::AllocationError;
 use core::ffi::c_void;
 use memmap2::MmapMut;
 use std::{
@@ -5,6 +6,9 @@ use std::{
     mem::{self},
     ptr::NonNull,
 };
+
+pub type Offset = usize;
+pub type Size = usize;
 
 #[allow(unused)]
 pub struct FreeList {
@@ -20,6 +24,25 @@ impl FreeList {
         Ok(Self { root: Some(root) })
     }
 
+    #[allow(unused)]
+    pub fn allocate_mem(&mut self, size: Size) -> Result<(Offset, Size), AllocationError> {
+        match self.root {
+            Some(mut root) => {
+                let root = unsafe { root.as_mut() };
+
+                let mut sufficient_block = root
+                    .find_first_fit(size)
+                    .ok_or_else(|| AllocationError::FailedToFit)?;
+                let sufficient_block = unsafe { sufficient_block.as_mut() };
+                sufficient_block.remove_allocated_mem(sufficient_block.offset, size);
+
+                Ok((sufficient_block.offset, sufficient_block.size))
+            }
+            None => Err(AllocationError::NotAvailableMemory),
+        }
+    }
+
+    #[allow(unused)]
     pub fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         match self.root {
             Some(mut root) => {
@@ -77,13 +100,13 @@ impl FreeBlock {
     }
 
     #[allow(unused)]
-    fn find_first_appropriate_block(&mut self, size: usize) -> Option<NonNull<Self>> {
+    fn find_first_fit(&mut self, size: usize) -> Option<NonNull<Self>> {
         if size <= self.size {
             return None;
         }
 
         let mut next = self.next?;
-        Self::find_first_appropriate_block(unsafe { next.as_mut() }, size)
+        Self::find_first_fit(unsafe { next.as_mut() }, size)
     }
 
     #[allow(unused)]
