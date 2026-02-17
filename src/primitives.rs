@@ -19,6 +19,22 @@ impl FreeList {
         let root = FreeBlock::new(STARTING_OFFSET, mem_size, None)?;
         Ok(Self { root: Some(root) })
     }
+
+    pub fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
+        match self.root {
+            Some(mut root) => {
+                let root = unsafe { root.as_mut() };
+
+                root.add_freed_mem(offset, size)?;
+                root.merge_blocks();
+            }
+            None => {
+                self.root = Some(FreeBlock::new(offset, size, None)?);
+            }
+        }
+
+        Ok(())
+    }
 }
 
 impl Drop for FreeList {
