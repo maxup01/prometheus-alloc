@@ -25,7 +25,7 @@ impl FreeList {
     }
 
     #[allow(unused)]
-    pub fn allocate_mem(&mut self, size: Size) -> Result<(Offset, Size), AllocationError> {
+    pub fn allocate_mem(&self, size: Size) -> Result<Offset, AllocationError> {
         match self.root {
             Some(mut root) => {
                 let root = unsafe { root.as_mut() };
@@ -36,7 +36,7 @@ impl FreeList {
                 let sufficient_block = unsafe { sufficient_block.as_mut() };
                 sufficient_block.remove_allocated_mem(sufficient_block.offset, size);
 
-                Ok((sufficient_block.offset, sufficient_block.size))
+                Ok(sufficient_block.offset)
             }
             None => Err(AllocationError::NotAvailableMemory),
         }
