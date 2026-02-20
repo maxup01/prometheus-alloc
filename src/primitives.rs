@@ -34,8 +34,12 @@ impl FreeList {
             Some(mut root) => {
                 let root = unsafe { root.as_mut() };
 
-                root.add_freed_mem(offset, size)?;
-                root.merge_blocks();
+                if root.offset < offset {
+                    root.add_freed_mem(offset, size)?;
+                    root.merge_blocks();
+                } else {
+                    self.root = Some(FreeBlock::new(offset, size, self.root)?);
+                }
             }
             None => {
                 self.root = Some(FreeBlock::new(offset, size, None)?);
@@ -167,13 +171,11 @@ impl FreeBlock {
                     self.size += next_node.size;
                     self.next = next_node.next;
 
-                    let next_node_not_null: NonNull<Self> =
+                    let next_node_ptr: NonNull<Self> =
                         NonNull::new_unchecked(next_node as *mut Self);
-                    Self::deallocate(next_node_not_null);
+                    Self::deallocate(next_node_ptr);
 
                     self.merge_blocks();
-                } else {
-                    next_node.merge_blocks();
                 }
             }
         }

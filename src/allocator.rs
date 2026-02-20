@@ -6,7 +6,6 @@ use std::{
     sync::Mutex,
 };
 
-#[allow(unused)]
 pub struct Allocator {
     mem: MmapMut,
     free_list: Mutex<FreeList>,
@@ -23,21 +22,21 @@ impl Allocator {
         })
     }
 
-    pub fn alloc(&self, size: Size) -> *mut u8 {
+    fn allocate(&self, size: Size) -> *mut u8 {
         let mut free_list = self.free_list.lock().expect("Managed heap is corrupted");
 
         let offset = free_list
             .allocate_mem(size)
             .expect("Failed to allocate memory");
 
-        self.mem[offset] as *mut u8
+        self.mem[offset..].as_ptr() as *mut u8
     }
 
-    pub unsafe fn dealloc(&self, ptr: *mut u8, size: Size) {
-        unsafe { ptr.write_bytes(0, size) };
-        let offset = (ptr as usize) - (self.mem[0] as *const u8 as usize);
-
+    unsafe fn dealloc(&self, ptr: *mut u8, size: Size) {
         let mut free_list = self.free_list.lock().expect("Managed heap is corrupted");
+
+        unsafe { ptr.write_bytes(0, size) };
+        let offset = (ptr as usize) - (self.mem.as_ptr() as usize);
 
         free_list
             .add_freed_mem(offset, size)
@@ -47,10 +46,17 @@ impl Allocator {
 
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        self.alloc(layout.size())
+        self.allocate(layout.size())
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { self.dealloc(ptr, layout.size()) };
     }
 }
+
+unsafe impl Send for Allocator {}
+unsafe impl Sync for Allocator {}
+
+#[cfg(test)]
+#[path = "allocator_tests.rs"]
+mod tests;
