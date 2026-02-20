@@ -16,7 +16,6 @@ pub struct FreeList {
 }
 
 impl FreeList {
-    #[allow(unused)]
     pub fn new(mem_size: usize) -> Result<FreeList, Error> {
         const STARTING_OFFSET: usize = 0;
 
@@ -24,25 +23,12 @@ impl FreeList {
         Ok(Self { root: Some(root) })
     }
 
-    #[allow(unused)]
-    pub fn allocate_mem(&self, size: Size) -> Result<Offset, AllocationError> {
-        match self.root {
-            Some(mut root) => {
-                let root = unsafe { root.as_mut() };
-
-                let mut sufficient_block = root
-                    .find_first_fit(size)
-                    .ok_or_else(|| AllocationError::FailedToFit)?;
-                let sufficient_block = unsafe { sufficient_block.as_mut() };
-                sufficient_block.remove_allocated_mem(sufficient_block.offset, size);
-
-                Ok(sufficient_block.offset)
-            }
-            None => Err(AllocationError::NotAvailableMemory),
-        }
+    pub fn allocate_mem(&mut self, size: Size) -> Result<Offset, AllocationError> {
+        let root = &mut self.root;
+        let node = FreeBlock::find_first_fit(root, size);
+        FreeBlock::remove_allocated_mem(node, size)
     }
 
-    #[allow(unused)]
     pub fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         match self.root {
             Some(mut root) => {
@@ -62,12 +48,15 @@ impl FreeList {
 
 impl Drop for FreeList {
     fn drop(&mut self) {
-        let mut curr_node = self.root;
+        let mut curr_node = self.root.take();
 
-        while let Some(mut node) = curr_node {
+        while let Some(node) = curr_node {
             unsafe {
-                curr_node = node.as_mut().next;
+                let next_node = node.as_ref().next;
+
                 FreeBlock::deallocate(node);
+
+                curr_node = next_node;
             }
         }
     }
@@ -99,17 +88,24 @@ impl FreeBlock {
         }
     }
 
-    #[allow(unused)]
-    fn find_first_fit(&mut self, size: usize) -> Option<NonNull<Self>> {
-        if size <= self.size {
-            return None;
+    fn find_first_fit(
+        node_ptr: &mut Option<NonNull<Self>>,
+        size: usize,
+    ) -> &mut Option<NonNull<Self>> {
+        if let Some(node) = node_ptr {
+            let node_size = unsafe { node.as_ref().size };
+
+            if size <= node_size {
+                return node_ptr;
+            }
+
+            let next = unsafe { &mut node.as_mut().next };
+            return Self::find_first_fit(next, size);
         }
 
-        let mut next = self.next?;
-        Self::find_first_fit(unsafe { next.as_mut() }, size)
+        node_ptr
     }
 
-    #[allow(unused)]
     fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         unsafe {
             match self.next {
@@ -134,23 +130,34 @@ impl FreeBlock {
         }
     }
 
-    #[allow(unused)]
-    fn remove_allocated_mem(&mut self, offset: usize, size: usize) -> Option<NonNull<Self>> {
+    fn remove_allocated_mem(
+        node_ptr: &mut Option<NonNull<Self>>,
+        size: usize,
+    ) -> Result<Offset, AllocationError> {
         unsafe {
-            if (self).size == size {
-                let next_node = self.next;
-                let self_not_null: NonNull<Self> = NonNull::new_unchecked(self as *mut Self);
-                Self::deallocate(self_not_null);
+            match node_ptr {
+                &mut Some(mut node_ptr_inner) => {
+                    let node = node_ptr_inner.as_mut();
+                    let offset = node.offset;
 
-                next_node
-            } else {
-                self.size -= size;
-                Some(NonNull::new_unchecked(self as *mut Self))
+                    if node.size == size {
+                        *node_ptr = node.next;
+
+                        Self::deallocate(node_ptr_inner);
+
+                        Ok(offset)
+                    } else {
+                        node.size -= size;
+                        node.offset += size;
+
+                        Ok(offset)
+                    }
+                }
+                None => Err(AllocationError::FailedToFit),
             }
         }
     }
 
-    #[allow(unused)]
     fn merge_blocks(&mut self) {
         unsafe {
             if let Some(mut next_node_ptr) = self.next {
@@ -184,7 +191,7 @@ impl FreeBlock {
 
             unsafe {
                 windows_sys::Win32::System::Memory::VirtualFree(
-                    self.as_ptr() as *mut c_void,
+                    ptr.as_ptr() as *mut c_void,
                     REQUIRED_VALUE_BY_WINDOWS_API,
                     windows_sys::Win32::System::Memory::MEM_RELEASE,
                 )
@@ -197,3 +204,7 @@ impl FreeBlock {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "primitives_tests.rs"]
+mod tests;

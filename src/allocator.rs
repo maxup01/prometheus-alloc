@@ -24,7 +24,7 @@ impl Allocator {
     }
 
     pub fn alloc(&self, size: Size) -> *mut u8 {
-        let free_list = self.free_list.lock().expect("Managed heap is corrupted");
+        let mut free_list = self.free_list.lock().expect("Managed heap is corrupted");
 
         let offset = free_list
             .allocate_mem(size)
@@ -33,7 +33,7 @@ impl Allocator {
         self.mem[offset] as *mut u8
     }
 
-    pub fn dealloc(&self, ptr: *mut u8, size: Size) {
+    pub unsafe fn dealloc(&self, ptr: *mut u8, size: Size) {
         unsafe { ptr.write_bytes(0, size) };
         let offset = (ptr as usize) - (self.mem[0] as *const u8 as usize);
 
@@ -51,6 +51,6 @@ unsafe impl GlobalAlloc for Allocator {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        self.dealloc(ptr, layout.size());
+        unsafe { self.dealloc(ptr, layout.size()) };
     }
 }
