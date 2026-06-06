@@ -176,6 +176,8 @@ impl FreeBlock {
                     Self::deallocate(next_node_ptr);
 
                     self.merge_blocks();
+                } else {
+                    next_node.merge_blocks();
                 }
             }
         }

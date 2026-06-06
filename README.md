@@ -18,7 +18,7 @@ The allocator maintains a **linked list of free memory blocks**. When an allocat
 
 1. The free list is traversed to find a suitable block (first-fit strategy).
 2. If a matching block is found, it is split if necessary, and the remainder is returned to the free list.
-3. If no suitable block exists, additional memory is requested from the system.
+3. If no suitable block exists, program doesn't allocate it.
 
 On deallocation, the freed block is inserted back into the free list and **coalesced** with adjacent free blocks to reduce fragmentation.
 

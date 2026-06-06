@@ -3,6 +3,7 @@ use memmap2::MmapMut;
 use std::{
     alloc::{GlobalAlloc, Layout},
     io::Error,
+    ptr::null_mut,
     sync::Mutex,
 };
 
@@ -23,17 +24,18 @@ impl Allocator {
     }
 
     fn allocate(&self, size: Size) -> *mut u8 {
-        let mut free_list = self.free_list.lock().expect("Managed heap is corrupted");
+        let mut free_list = self.free_list.lock().expect("Managed memory is corrupted");
 
-        let offset = free_list
-            .allocate_mem(size)
-            .expect("Failed to allocate memory");
+        let offset = free_list.allocate_mem(size);
 
-        self.mem[offset..].as_ptr() as *mut u8
+        match offset {
+            Ok(offset) => self.mem[offset..].as_ptr() as *mut u8,
+            Err(_) => null_mut(),
+        }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, size: Size) {
-        let mut free_list = self.free_list.lock().expect("Managed heap is corrupted");
+        let mut free_list = self.free_list.lock().expect("Managed memory is corrupted");
 
         unsafe { ptr.write_bytes(0, size) };
         let offset = (ptr as usize) - (self.mem.as_ptr() as usize);
