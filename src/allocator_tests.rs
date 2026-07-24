@@ -1,5 +1,9 @@
 use super::*;
 use serial_test::serial;
+use std::{
+    sync::{Arc, Mutex},
+    thread,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Construction
@@ -164,7 +168,7 @@ fn test_null_on_exhaustion_does_not_corrupt_later_allocs() {
     assert_eq!(alloc.allocate(1), null_mut());
 
     // Free the whole block, then a fresh alloc must succeed again.
-    unsafe { alloc.dealloc(_p1, 128) };
+    alloc.dealloc(_p1, 128);
     assert!(!alloc.allocate(64).is_null());
 }
 
@@ -177,7 +181,7 @@ fn test_null_on_exhaustion_does_not_corrupt_later_allocs() {
 fn test_dealloc_then_realloc() {
     let alloc = Allocator::new(256).expect("Failed to create allocator");
     let ptr = alloc.allocate(64);
-    unsafe { alloc.dealloc(ptr, 64) };
+    alloc.dealloc(ptr, 64);
     assert!(!alloc.allocate(64).is_null());
 }
 
@@ -200,7 +204,7 @@ fn test_dealloc_zeroes_memory() {
 fn test_alloc_after_dealloc_reuses_memory() {
     let alloc = Allocator::new(128).expect("Failed to create allocator");
     let ptr1 = alloc.allocate(64);
-    unsafe { alloc.dealloc(ptr1, 64) };
+    alloc.dealloc(ptr1, 64);
     let ptr2 = alloc.allocate(64);
     assert_eq!(ptr1, ptr2, "freed region should be reused by next alloc");
 }
@@ -213,11 +217,11 @@ fn test_full_alloc_dealloc_cycle_reuses_base() {
     // Repeated full cycles should keep returning the same base pointer,
     // confirming the free list cleanly restores the single root block.
     let base = alloc.allocate(512);
-    unsafe { alloc.dealloc(base, 512) };
+    alloc.dealloc(base, 512);
     for _ in 0..4 {
         let p = alloc.allocate(512);
         assert_eq!(p, base);
-        unsafe { alloc.dealloc(p, 512) };
+        alloc.dealloc(p, 512);
     }
 }
 
@@ -233,7 +237,7 @@ fn test_fill_and_free_all_then_reallocate() {
     // Free in ascending pointer order so adjacent blocks coalesce back into
     // one large region (the merge path that runs above the root).
     for ptr in ptrs {
-        unsafe { alloc.dealloc(ptr, 64) };
+        alloc.dealloc(ptr, 64);
     }
 
     let ptr = alloc.allocate(256);
@@ -284,9 +288,6 @@ fn test_data_survives_neighbor_dealloc() {
 #[test]
 #[serial]
 fn test_concurrent_alloc_dealloc() {
-    use std::sync::Arc;
-    use std::thread;
-
     let alloc = Arc::new(Allocator::new(1024 * 1024).expect("Failed to create allocator"));
     let mut handles = Vec::new();
 
@@ -296,7 +297,7 @@ fn test_concurrent_alloc_dealloc() {
             for _ in 0..100 {
                 let ptr = alloc.allocate(64);
                 assert!(!ptr.is_null());
-                unsafe { alloc.dealloc(ptr, 64) };
+                alloc.dealloc(ptr, 64);
             }
         }));
     }
@@ -309,9 +310,6 @@ fn test_concurrent_alloc_dealloc() {
 #[test]
 #[serial]
 fn test_concurrent_allocations_are_unique_while_live() {
-    use std::sync::{Arc, Mutex};
-    use std::thread;
-
     // Each thread holds its allocation briefly and records the pointer so we
     // can assert the lock genuinely serializes handing out regions.
     let alloc = Arc::new(Allocator::new(1024 * 64).expect("Failed to create allocator"));
@@ -327,7 +325,7 @@ fn test_concurrent_allocations_are_unique_while_live() {
             seen.lock().unwrap().push(ptr as usize);
             // Hold it long enough that other threads also hold theirs.
             std::thread::yield_now();
-            unsafe { alloc.dealloc(ptr, 64) };
+            alloc.dealloc(ptr, 64);
         }));
     }
 
