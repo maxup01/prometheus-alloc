@@ -301,19 +301,19 @@ fn test_free_below_root_becomes_new_root() {
 
 #[test]
 #[serial]
-fn test_adjacent_free_below_root_does_not_merge_on_insert() {
+fn test_adjacent_free_below_root_merges_on_insert() {
     let mut fl = FreeList::new(512).unwrap();
     let _ = fl.allocate_mem(128).unwrap();
 
     fl.add_freed_mem(0, 128).unwrap();
 
-    assert!(
-        fl.allocate_mem(512).is_err(),
-        "new-root insertion does not merge on the current implementation"
+    // The freed block lands below the current root (offset 0 <= root's
+    // offset 128) and is adjacent to it, so inserting it must merge the two
+    // back into a single 512-byte block.
+    assert_eq!(
+        fl.allocate_mem(512).expect("adjacent new-root block should have merged"),
+        0
     );
-
-    assert_eq!(fl.allocate_mem(128).unwrap(), 0);
-    assert_eq!(fl.allocate_mem(384).unwrap(), 128);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

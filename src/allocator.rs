@@ -34,7 +34,7 @@ impl Allocator {
         }
     }
 
-    unsafe fn dealloc(&self, ptr: *mut u8, size: Size) {
+    fn dealloc(&self, ptr: *mut u8, size: Size) {
         let mut free_list = self.free_list.lock().expect("Managed memory is corrupted");
 
         unsafe { ptr.write_bytes(0, size) };
@@ -52,7 +52,7 @@ unsafe impl GlobalAlloc for Allocator {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { self.dealloc(ptr, layout.size()) };
+        self.dealloc(ptr, layout.size());
     }
 }
 

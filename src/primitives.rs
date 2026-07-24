@@ -36,7 +36,6 @@ impl FreeList {
 
                 if root.offset < offset {
                     root.add_freed_mem(offset, size)?;
-                    root.merge_blocks();
                 } else {
                     self.root = Some(FreeBlock::new(offset, size, self.root)?);
                 }
@@ -44,6 +43,17 @@ impl FreeList {
             None => {
                 self.root = Some(FreeBlock::new(offset, size, None)?);
             }
+        }
+
+        // Merge unconditionally, regardless of whether the freed block landed
+        // as the new root or was inserted further down the list. Previously
+        // this only ran on the "inserted after root" path, so a freed block
+        // that became the new root (because its offset was <= the current
+        // root's) never got a chance to coalesce with its neighbor, leaking
+        // the arena into permanent fragments under concurrent alloc/dealloc
+        // churn.
+        if let Some(mut root) = self.root {
+            unsafe { root.as_mut() }.merge_blocks();
         }
 
         Ok(())
@@ -204,7 +214,9 @@ impl FreeBlock {
 
         #[cfg(not(any(unix, windows)))]
         {
-            compile_error!("FreeBlock::deallocate is not implemented for this platform visit repo for more info");
+            compile_error!(
+                "FreeBlock::deallocate is not implemented for this platform visit repo for more info"
+            );
         }
     }
 }
