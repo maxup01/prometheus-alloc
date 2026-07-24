@@ -20,13 +20,18 @@ const BYTES_PER_RESERVED_NODE: usize = 32;
 /// instead of one sized down to almost nothing.
 const MIN_POOL_CAPACITY: usize = 64;
 
-#[allow(unused)]
+/// A sorted, singly-linked list of an arena's currently-free byte ranges,
+/// ordered by offset. Backs `Allocator`'s first-fit bookkeeping.
 pub struct FreeList {
+    /// Head of the offset-sorted list; `None` when nothing is free.
     root: Option<NonNull<FreeBlock>>,
+    /// Backing storage for this list's own `FreeBlock` nodes.
     pool: NodePool,
 }
 
 impl FreeList {
+    /// Creates a list with a single free block covering `[0, mem_size)`, and
+    /// sizes its `NodePool` from `mem_size` (see `BYTES_PER_RESERVED_NODE`).
     pub fn new(mem_size: usize) -> Result<FreeList, Error> {
         const STARTING_OFFSET: usize = 0;
 
@@ -40,11 +45,15 @@ impl FreeList {
         })
     }
 
+    /// Finds a first-fit free block for `size`, carves it off the front, and
+    /// returns the offset of the reserved region.
     pub fn allocate_mem(&mut self, size: Size) -> Result<Offset, AllocationError> {
         let node = FreeBlock::find_first_fit(&mut self.root, size);
         FreeBlock::remove_allocated_mem(&mut self.pool, node, size)
     }
 
+    /// Returns `[offset, offset + size)` to the free list, inserted in
+    /// offset order, then coalesces it with any byte-adjacent neighbors.
     pub fn add_freed_mem(&mut self, offset: usize, size: usize) -> Result<(), Error> {
         match self.root {
             Some(mut root) => {
@@ -243,7 +252,12 @@ impl FreeBlock {
 
     /// Inserts a freed region after `self`, keeping the list sorted by offset.
     /// Does not merge adjacent blocks; callers must follow up with `merge_blocks`.
-    fn add_freed_mem(&mut self, pool: &mut NodePool, offset: usize, size: usize) -> Result<(), Error> {
+    fn add_freed_mem(
+        &mut self,
+        pool: &mut NodePool,
+        offset: usize,
+        size: usize,
+    ) -> Result<(), Error> {
         unsafe {
             match self.next {
                 Some(mut block) => {
